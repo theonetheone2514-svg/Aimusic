@@ -1,65 +1,167 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import { api, Status, Weather, TimeInfo } from "@/lib/api";
+
+export default function Dashboard() {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [weather, setWeather] = useState<Weather | null>(null);
+  const [time, setTime] = useState<TimeInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([api.status(), api.weather(), api.time()])
+      .then(([s, w, t]) => {
+        setStatus(s);
+        setWeather(w);
+        setTime(t);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (!time) return;
+    const id = setInterval(() => {
+      setTime((prev) =>
+        prev
+          ? {
+              ...prev,
+              time: new Date().toLocaleTimeString("th-TH", {
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            }
+          : prev
+      );
+    }, 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [time === null]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin-slow text-4xl">♫</div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="max-w-lg mx-auto p-4 space-y-4">
+      {/* Header */}
+      <div className="text-center pt-4 pb-2">
+        <h1 className="text-2xl font-bold text-primary">
+          สวัสดีค่ะคุณ{status?.user_name}
+        </h1>
+        <p className="text-muted text-sm mt-1">ผักกาดพร้อมช่วยเหลือคุณค่ะ</p>
+      </div>
+
+      {/* Time Card */}
+      {time && (
+        <div className="bg-card rounded-2xl p-5 border border-border text-center">
+          <div className="text-4xl font-bold text-foreground">{time.time}</div>
+          <div className="text-muted mt-1">
+            {time.day}ที่ {time.date} {time.month} {time.year}
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      {/* Weather Card */}
+      {weather && (
+        <div className="bg-card rounded-2xl p-5 border border-border flex items-center justify-between">
+          <div>
+            <div className="text-muted text-sm">{weather.city}</div>
+            <div className="text-3xl font-bold mt-1">
+              {weather.temp.toFixed(1)}°
+            </div>
+            <div className="text-muted text-sm mt-0.5">
+              รู้สึกเหมือน {weather.feels_like.toFixed(1)}°
+            </div>
+            <div className="text-muted text-xs mt-1">
+              ความชื้น {weather.humidity}%
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-5xl">{getWeatherEmoji(weather.icon)}</div>
+            <div className="text-muted text-sm mt-1">{weather.description}</div>
+          </div>
         </div>
-      </main>
+      )}
+
+      {/* Stats Grid */}
+      {status && (
+        <div className="grid grid-cols-2 gap-3">
+          <StatCard
+            icon="♫"
+            label="เพลงที่ชอบ"
+            value={status.liked_songs_count}
+            href="/music"
+          />
+          <StatCard
+            icon="☐"
+            label="งานที่ต้องทำ"
+            value={status.pending_todos_count}
+            href="/todos"
+          />
+          <StatCard
+            icon="♡"
+            label="คุยกับผักกาด"
+            value="พิมพ์แชท"
+            href="/chat"
+            isActive={status.groq_available}
+          />
+          <StatCard
+            icon="◉"
+            label="กล้องวงจรปิด"
+            value={status.camera_available ? "พร้อม" : "ไม่พร้อม"}
+            href="/camera"
+            isActive={status.camera_available}
+          />
+        </div>
+      )}
     </div>
   );
+}
+
+function StatCard({
+  icon,
+  label,
+  value,
+  href,
+  isActive,
+}: {
+  icon: string;
+  label: string;
+  value: number | string;
+  href: string;
+  isActive?: boolean;
+}) {
+  return (
+    <a
+      href={href}
+      className="bg-card rounded-2xl p-4 border border-border hover:border-primary/50 transition-all duration-200 active:scale-[0.97]"
+    >
+      <div className="text-2xl mb-1">{icon}</div>
+      <div className="text-muted text-xs">{label}</div>
+      <div
+        className={`text-lg font-bold mt-0.5 ${
+          isActive === false ? "text-muted" : "text-foreground"
+        }`}
+      >
+        {value}
+      </div>
+    </a>
+  );
+}
+
+function getWeatherEmoji(icon: string): string {
+  if (icon.includes("01")) return "☀️";
+  if (icon.includes("02") || icon.includes("03")) return "⛅";
+  if (icon.includes("04")) return "☁️";
+  if (icon.includes("09") || icon.includes("10")) return "🌧️";
+  if (icon.includes("11")) return "⛈️";
+  if (icon.includes("13")) return "❄️";
+  if (icon.includes("50")) return "🌫️";
+  return "☀️";
 }
