@@ -75,9 +75,21 @@ export interface Todos {
   count: number;
 }
 
+// A side-effect the backend wants the user's own browser to perform.
+// Currently only "open_url" is emitted (e.g. from play_song, open_website,
+// search_youtube tool calls) -- the backend deliberately does NOT open a
+// browser on itself (see ai_core.AIEngine(open_browser_locally=False) in
+// api_server.py), since that machine may not be the one the user is
+// looking at. It's the frontend's job to actually open these.
+export interface ChatAction {
+  type: "open_url";
+  url: string;
+}
+
 export interface ChatResponse {
   response: string;
   user_name: string;
+  actions?: ChatAction[];
 }
 
 export const api = {
