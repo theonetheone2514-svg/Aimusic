@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatAction } from "@/lib/api";
 
 type State = "idle" | "recording" | "processing" | "done" | "error";
 
@@ -10,6 +11,7 @@ export default function VoicePage() {
   const [response, setResponse] = useState("");
   const [error, setError] = useState("");
   const [hasAudio, setHasAudio] = useState(false);
+  const [links, setLinks] = useState<ChatAction[]>([]); // URLs blocked by the popup blocker, shown as tappable fallback
 
   const spaceDownRef = useRef(false);
   const recordingRef = useRef(false);
@@ -24,6 +26,24 @@ export default function VoicePage() {
   const wsUrl =
     process.env.NEXT_PUBLIC_API_URL?.replace(/^http/, "ws") +
     "/ws/transcribe";
+
+  // Try to open each URL the backend asked for (play_song / open_website /
+  // search_youtube tool calls). The backend itself never opens a browser
+  // (see ai_core.AIEngine(open_browser_locally=False) in api_server.py) --
+  // that's this page's job. If the popup blocker intercepts a call,
+  // window.open() returns null; we surface those as clickable links
+  // instead so the user can still get there with one tap.
+  const openActions = (actions?: ChatAction[]): ChatAction[] => {
+    if (!actions || actions.length === 0) return [];
+    const blocked: ChatAction[] = [];
+    for (const action of actions) {
+      if (action.type === "open_url") {
+        const win = window.open(action.url, "_blank", "noopener,noreferrer");
+        if (!win) blocked.push(action);
+      }
+    }
+    return blocked;
+  };
 
   const startRecording = useCallback(async () => {
     if (recordingRef.current) return;
@@ -40,6 +60,7 @@ export default function VoicePage() {
     setResponse("");
     setError("");
     setHasAudio(false);
+    setLinks([]);
     setState("recording");
 
     try {
@@ -86,6 +107,8 @@ export default function VoicePage() {
           setTranscript(msg.text);
         } else if (msg.type === "response") {
           setResponse(msg.text);
+          const blockedLinks = openActions(msg.actions);
+          setLinks(blockedLinks);
           if (msg.audio) {
             setHasAudio(true);
             if (audioRef.current) {
@@ -248,6 +271,21 @@ export default function VoicePage() {
         <div className="w-full bg-card rounded-2xl p-4 border border-primary/30">
           <p className="text-xs text-primary font-medium mb-1">ผักกาด:</p>
           <p className="text-foreground">{response}</p>
+          {links.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {links.map((link, i) => (
+                <a
+                  key={i}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:text-primary-hover"
+                >
+                  🔗 เปิดลิงก์นี้ค่ะ
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
